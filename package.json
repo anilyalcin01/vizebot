@@ -1,0 +1,21 @@
+{
+  "name": "vizebot",
+  "version": "0.1.0",
+  "description": "Schengen vize randevu takip botu (read-only checker + Telegram bildirim)",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_init.sql",
+    "check-once": "node -e \"import('./server.js').then(m => m.runCycle()).then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); })\""
+  },
+  "dependencies": {
+    "axios": "^1.7.2",
+    "cheerio": "^1.0.0-rc.12",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "node-cron": "^3.0.3",
+    "node-telegram-bot-api": "^0.66.0",
+    "pg": "^8.12.0"
+  }
+}

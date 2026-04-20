@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Vize Randevu Takip</title>
+<style>
+  :root {
+    --bg:#0b1020; --card:#141a2e; --card2:#1a2240; --fg:#e7eaf3; --muted:#8a93ad;
+    --ok:#22c55e; --err:#ef4444; --warn:#f59e0b; --accent:#5b8cff;
+  }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg) }
+  header { padding:20px 24px; border-bottom:1px solid #232a44; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px }
+  h1 { margin:0; font-size:20px }
+  main { padding:24px; max-width:1200px; margin:0 auto; display:grid; grid-template-columns: 1fr 1fr; gap:20px }
+  section { background:var(--card); border-radius:12px; padding:18px; border:1px solid #232a44 }
+  section h2 { margin:0 0 14px; font-size:15px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em }
+  .full { grid-column:1 / -1 }
+  table { width:100%; border-collapse:collapse; font-size:13px }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid #232a44 }
+  th { color:var(--muted); font-weight:500 }
+  .badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600 }
+  .badge.ok { background:rgba(34,197,94,.15); color:var(--ok) }
+  .badge.err { background:rgba(239,68,68,.15); color:var(--err) }
+  .badge.warn { background:rgba(245,158,11,.15); color:var(--warn) }
+  form { display:flex; gap:8px; flex-wrap:wrap; align-items:end }
+  form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted) }
+  input,select,button { background:var(--card2); color:var(--fg); border:1px solid #2d3559; border-radius:8px; padding:8px 10px; font:inherit }
+  button { background:var(--accent); border-color:var(--accent); color:white; cursor:pointer; font-weight:500 }
+  button:hover { opacity:.9 }
+  button.ghost { background:transparent; border-color:#2d3559; color:var(--muted); padding:4px 8px; font-size:12px }
+  button.ghost:hover { color:var(--err); border-color:var(--err) }
+  .msg { white-space:normal; max-width:420px; color:var(--muted); font-size:12px }
+  .empty { color:var(--muted); padding:12px 0; text-align:center }
+  .row-meta { display:flex; gap:12px; font-size:12px; color:var(--muted); margin-top:4px }
+  a { color:var(--accent); text-decoration:none }
+  a:hover { text-decoration:underline }
+  .banner { padding:10px 14px; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); border-radius:8px; color:#fcd34d; font-size:13px; margin-bottom:16px }
+  @media (max-width:800px) { main { grid-template-columns:1fr } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛂 Vize Randevu Takip</h1>
+  <div id="health" style="font-size:12px; color:var(--muted)">…</div>
+</header>
+<main>
+  <section class="full" id="banner-holder"></section>
+
+  <section>
+    <h2>Aktif Kanallar</h2>
+    <table><thead><tr><th>Kanal</th><th>Son mesaj</th><th>Son tarama</th><th>Sinyal</th><th></th></tr></thead>
+      <tbody id="channels"></tbody></table>
+    <form id="add-channel" style="margin-top:14px">
+      <label>Kanal kullanıcı adı
+        <input name="username" placeholder="vizeonline" required pattern="[a-zA-Z0-9_]{3,64}"/>
+      </label>
+      <button type="submit">+ Ekle</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Takip Oluştur</h2>
+    <form id="add-watch">
+      <label>Telegram chat ID
+        <input name="telegram_chat_id" required pattern="-?\d+" placeholder="123456789"/>
+      </label>
+      <label>Ülke
+        <select name="country" required>
+          <option value="">Seç…</option>
+          <option value="FR">🇫🇷 Fransa</option>
+          <option value="NL">🇳🇱 Hollanda</option>
+          <option value="DE">🇩🇪 Almanya</option>
+          <option value="IT">🇮🇹 İtalya</option>
+          <option value="ES">🇪🇸 İspanya</option>
+        </select>
+      </label>
+      <label>Şehir
+        <select name="city" required>
+          <option value="istanbul">İstanbul</option>
+          <option value="ankara">Ankara</option>
+          <option value="izmir">İzmir</option>
+          <option value="antalya">Antalya</option>
+          <option value="bursa">Bursa</option>
+          <option value="gaziantep">Gaziantep</option>
+        </select>
+      </label>
+      <button type="submit">+ Takibi başlat</button>
+    </form>
+    <p style="color:var(--muted); font-size:12px; margin-top:14px">
+      Chat ID'ni öğrenmek için Telegram'da <code>@userinfobot</code>'a yaz.
+    </p>
+  </section>
+
+  <section class="full">
+    <h2>Son Sinyaller</h2>
+    <table><thead><tr><th>Tespit</th><th>Konum</th><th>Kaynak</th><th>Mesaj</th><th></th></tr></thead>
+      <tbody id="signals"></tbody></table>
+  </section>
+</main>
+
+<script>
+const API = location.pathname.replace(/\/$/, '') + '/api';
+const COUNTRY = { FR:'🇫🇷 Fransa', NL:'🇳🇱 Hollanda', DE:'🇩🇪 Almanya', IT:'🇮🇹 İtalya', ES:'🇪🇸 İspanya' };
+
+async function jsonFetch(url, opts = {}) {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || `HTTP ${r.status}`);
+  return r.json();
+}
+function fmtDate(s) {
+  if (!s) return '—';
+  const d = new Date(s);
+  return d.toLocaleString('tr-TR', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k,v] of Object.entries(props)) {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+}
+
+async function loadHealth() {
+  try {
+    const h = await jsonFetch(API + '/health');
+    document.getElementById('health').textContent =
+      `port ${h.port} · cron ${h.interval} · telegram ${h.telegram?'✓':'✗'} · proxy ${h.proxy?'✓':'✗'}`;
+    const banner = document.getElementById('banner-holder');
+    if (!h.proxy) {
+      banner.innerHTML = `<div class="banner">⚠️ <strong>TELEGRAM_WEB_PROXY env değişkeni ayarlı değil.</strong> Bu sunucudan t.me doğrudan erişilemiyor (TR ISP DPI bloğu). Kanal izleme çalışmaz — bir Cloudflare Worker (veya başka HTTPS proxy) kurup URL'ini <code>TELEGRAM_WEB_PROXY</code> olarak tanımla.</div>`;
+    } else { banner.innerHTML = ''; }
+  } catch (e) { document.getElementById('health').textContent = 'health error: ' + e.message; }
+}
+
+async function loadChannels() {
+  const tbody = document.getElementById('channels');
+  tbody.innerHTML = '';
+  const rows = await jsonFetch(API + '/channels');
+  if (!rows.length) { tbody.append(h('tr', {}, h('td', { colspan:5, class:'empty' }, 'Kanal yok'))); return; }
+  for (const c of rows) {
+    const del = h('button', { class:'ghost', onclick: async () => {
+      if (!confirm(`@${c.username} silinsin mi?`)) return;
+      await jsonFetch(`${API}/channel/${c.id}`, { method:'DELETE' }); loadChannels();
+    }}, 'sil');
+    tbody.append(h('tr', {},
+      h('td', {}, h('a', { href:`https://t.me/${c.username}`, target:'_blank' }, '@' + c.username)),
+      h('td', {}, c.last_message_id ?? '—'),
+      h('td', {}, fmtDate(c.last_scanned_at)),
+      h('td', {}, h('span', { class:'badge ' + (c.signal_count ? 'ok' : 'warn') }, c.signal_count || 0)),
+      h('td', {}, c.is_active ? del : h('span', { class:'badge err' }, 'pasif')),
+    ));
+  }
+}
+
+async function loadSignals() {
+  const tbody = document.getElementById('signals');
+  tbody.innerHTML = '';
+  const rows = await jsonFetch(API + '/signals?limit=30');
+  if (!rows.length) { tbody.append(h('tr', {}, h('td', { colspan:5, class:'empty' }, 'Henüz sinyal yok'))); return; }
+  for (const s of rows) {
+    tbody.append(h('tr', {},
+      h('td', {}, fmtDate(s.detected_at)),
+      h('td', {}, `${COUNTRY[s.country] || s.country} · ${s.city || '—'}`),
+      h('td', {}, h('a', { href: s.link, target:'_blank' }, '@' + s.channel)),
+      h('td', { class:'msg' }, (s.text || '').slice(0, 180)),
+      h('td', {}, h('a', { href: s.link, target:'_blank' }, 'aç →')),
+    ));
+  }
+}
+
+document.getElementById('add-channel').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    await jsonFetch(API + '/channel', { method:'POST', body: JSON.stringify(Object.fromEntries(fd)) });
+    e.target.reset(); loadChannels();
+  } catch (err) { alert('Hata: ' + err.message); }
+});
+
+document.getElementById('add-watch').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    const res = await jsonFetch(API + '/watch', { method:'POST', body: JSON.stringify(Object.fromEntries(fd)) });
+    alert('Takip oluşturuldu (id=' + res.id + ')');
+    e.target.reset();
+  } catch (err) { alert('Hata: ' + err.message); }
+});
+
+loadHealth();
+loadChannels();
+loadSignals();
+setInterval(() => { loadHealth(); loadChannels(); loadSignals(); }, 60000);
+</script>
+</body>
+</html>
